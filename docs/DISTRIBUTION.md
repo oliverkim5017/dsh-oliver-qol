@@ -84,6 +84,15 @@ Which package was installed cannot be told from the dependency change.
 
 ### 发布流程
 
+发布前先跑四道门禁，全绿才发布：
+
+```powershell
+pnpm typecheck
+pnpm test
+pnpm lint
+pnpm build
+```
+
 ```bat
 npm login                     :: 一次性，需要 npm 账号
 npm version patch             :: 或 minor / major，按改动性质
@@ -91,6 +100,7 @@ npm publish                   :: prepublishOnly 会先构建并跑测试
 ```
 
 `prepublishOnly` 是 `node scripts/build.mjs && vitest run`，保证发布的是最新构建且测试通过。
+发布后再用 `npm view dsh-oliver-qol version` 与 `npm pack dsh-oliver-qol@<version>` 解包核对一次产物。
 
 ### 安装流程（发布后）
 
@@ -99,7 +109,7 @@ dsh plugin --profile desktop add dsh-oliver-qol
 :: 或在插件管理器里搜包名安装
 ```
 
-profile 里应显示 `dsh-oliver-qol: 0.2.0` 这样的版本号规格，**不再是 `github:`**。
+profile 里应显示 `dsh-oliver-qol: 0.5.0` 这样的版本号规格，**不再是 `github:`**。
 
 ### 升级流程
 
@@ -111,7 +121,7 @@ dsh plugin --profile desktop add dsh-oliver-qol@latest
 
 ## 包名状态
 
-- `dsh-oliver-qol` 在 npm registry 上**未被占用**（2026-10-19 查证：`npm view` 返回 404）
+- `dsh-oliver-qol` 已发布到 npm registry：`0.0.0-stage`、`0.3.0`、`0.3.1`、`0.4.0` 为历史版本，当前开发版本为 `0.5.0`
 - `publishConfig.access` 为 `public`，无需付费账号
 - `private: true` 已移除（否则 `npm publish` 会被拒绝）
 
@@ -127,3 +137,4 @@ dsh plugin --profile desktop add dsh-oliver-qol@latest
 - `adf2560` 版本约束改为 `>=0.2.0-rc.2`（开放下界，dsh 升级不再被静默丢弃）
 - `c45131b` 版本号 0.1.0 → 0.2.0
 - 本次：移除 `private`、加 `publishConfig` 与 `prepublishOnly`、新增本文
+- 0.5.0：移除 `opencode-search`、保留 Extend settings 标签页、清理 5 个未使用的 devDependency、补记发布门禁与发布后校验步骤
