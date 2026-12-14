@@ -32,6 +32,27 @@ describe('session delete config', () => {
     })
   })
 
+  it('enables billion-context cleanup with an auto-detected CLI by default', () => {
+    expect(SESSION_DELETE_DEFAULTS.removeBillionContextSessions).toBe(true)
+    expect(SESSION_DELETE_DEFAULTS.billionContextCliPath).toBe('')
+    expect(sessionDeleteConfigSchema({})).toEqual({ ...SESSION_DELETE_DEFAULTS })
+  })
+
+  it('accepts an explicit CLI override and an opt-out', () => {
+    const resolved = sessionDeleteConfigSchema({
+      removeBillionContextSessions: false,
+      billionContextCliPath: 'F:/custom/bin/bili.mjs',
+    })
+    expect(resolved).toMatchObject({
+      removeBillionContextSessions: false,
+      billionContextCliPath: 'F:/custom/bin/bili.mjs',
+    })
+  })
+
+  it('rejects a non-string CLI path', () => {
+    expect(() => sessionDeleteConfigSchema({ billionContextCliPath: 42 } as never)).toThrow()
+  })
+
   it('resolves an absent section to the defaults', () => {
     expect(resolveSessionDeleteConfig(undefined)).toEqual({ ...SESSION_DELETE_DEFAULTS })
   })

@@ -33,12 +33,6 @@ export interface ClientLocale {
   bind(namespace: string): Translate
 }
 
-/** What a deferred feature reads once every listed service is active. */
-export interface ClientScope {
-  /** Read one service from the mounted scope. */
-  get(name: string): unknown
-}
-
 /** The client session list facts this plugin reads. */
 export interface ClientSessions {
   refresh(): Promise<void>
@@ -55,18 +49,13 @@ export interface ClientServices {
    * service that appears later.
    */
   readonly sessions: () => ClientSessions | undefined
-  /**
-   * Run one mount once every listed service is active. The mount and whatever
-   * it registers live and die with the plugin's client fiber.
-   */
-  when(services: readonly string[], mount: (scope: ClientScope) => void): void
   /** Bind one registration to the plugin's client lifetime. */
   effect(callback: () => () => void, label: string): void
 }
 
 /**
  * Resolve the client services from the Cordis client context.
- * @param ctx - the client context (only `get`, `effect`, and `inject` are read).
+ * @param ctx - the client context (only `get` and `effect` are read).
  * @returns the guarded services.
  * @throws {Error} when a required slot, locale, or lifetime service is missing.
  */
@@ -77,7 +66,6 @@ export function clientServicesOf(ctx: { get(name: string): unknown }): ClientSer
   if (!isLocale(locale)) throw new Error('oliver-qol: the client locale service is unavailable')
   const effect: unknown = Reflect.get(ctx, 'effect')
   if (typeof effect !== 'function') throw new Error('oliver-qol: the client context has no effect()')
-  const inject: unknown = Reflect.get(ctx, 'inject')
   return {
     slots,
     locale,
@@ -85,18 +73,8 @@ export function clientServicesOf(ctx: { get(name: string): unknown }): ClientSer
       const value = ctx.get('sessions')
       return isSessions(value) ? value : undefined
     },
-    when: (services, mount) => {
-      if (typeof inject !== 'function') throw new Error('oliver-qol: the client context has no inject()')
-      Reflect.apply(inject, ctx, [services, (child: unknown) => { mount(scopeOf(child)) }])
-    },
     effect: (callback, label) => { Reflect.apply(effect, ctx, [callback, label]) },
   }
-}
-
-function scopeOf(child: unknown): ClientScope {
-  const get: unknown = typeof child === 'object' && child !== null ? Reflect.get(child, 'get') : undefined
-  if (typeof get !== 'function') throw new Error('oliver-qol: the deferred mount has no service scope')
-  return { get: name => Reflect.apply(get, child as object, [name]) }
 }
 
 function isSlotRegistry(value: unknown): value is ClientSlotRegistry {

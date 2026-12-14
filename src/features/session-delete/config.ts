@@ -10,6 +10,8 @@ export const SESSION_DELETE_DEFAULTS = Object.freeze({
   removeOrphanedTeamState: true,
   pruneTaskBoardReferences: true,
   taskBoardLedgerPath: dshHomePath('task-board', TASK_BOARD_LEDGER_FILE),
+  removeBillionContextSessions: true,
+  billionContextCliPath: '',
 } as const)
 
 /** Session-delete config as written in cordis.yml: every field optional. */
@@ -32,6 +34,20 @@ export interface SessionDeleteConfig {
   readonly pruneTaskBoardReferences?: boolean
   /** Absolute path of the task board ledger; override only when the board's home moved. */
   readonly taskBoardLedgerPath?: string
+  /**
+   * On by default: after deleting a session, drop the billion-context plugin's
+   * compressed data for the same id via `bili sessions rm`. Only that plugin's
+   * rows are touched; its GC setting (`sessions.gc.enabled`, default off) is
+   * left alone. Turn off when billion-context is not installed or the id space
+   * is unrelated.
+   */
+  readonly removeBillionContextSessions?: boolean
+  /**
+   * Path to the billion-context CLI (`bin` of the `billion-context` package);
+   * empty means auto-detect from the `web`/`desktop` profiles' installs, then
+   * from this plugin's own module path.
+   */
+  readonly billionContextCliPath?: string
 }
 
 /** Session-delete config with every default resolved. */
@@ -42,6 +58,8 @@ export interface ResolvedSessionDeleteConfig {
   readonly removeOrphanedTeamState: boolean
   readonly pruneTaskBoardReferences: boolean
   readonly taskBoardLedgerPath: string
+  readonly removeBillionContextSessions: boolean
+  readonly billionContextCliPath: string
 }
 
 /** Validated session-delete config. */
@@ -56,6 +74,9 @@ export const sessionDeleteConfigSchema: Schema<SessionDeleteConfig> = Schema.obj
   pruneTaskBoardReferences: Schema.boolean()
     .default(SESSION_DELETE_DEFAULTS.pruneTaskBoardReferences),
   taskBoardLedgerPath: Schema.string().default(SESSION_DELETE_DEFAULTS.taskBoardLedgerPath),
+  removeBillionContextSessions: Schema.boolean()
+    .default(SESSION_DELETE_DEFAULTS.removeBillionContextSessions),
+  billionContextCliPath: Schema.string().default(SESSION_DELETE_DEFAULTS.billionContextCliPath),
 }) as Schema<SessionDeleteConfig>
 
 /**
@@ -77,5 +98,9 @@ export function resolveSessionDeleteConfig(
       config?.pruneTaskBoardReferences ?? SESSION_DELETE_DEFAULTS.pruneTaskBoardReferences,
     taskBoardLedgerPath:
       config?.taskBoardLedgerPath ?? SESSION_DELETE_DEFAULTS.taskBoardLedgerPath,
+    removeBillionContextSessions:
+      config?.removeBillionContextSessions ?? SESSION_DELETE_DEFAULTS.removeBillionContextSessions,
+    billionContextCliPath:
+      config?.billionContextCliPath ?? SESSION_DELETE_DEFAULTS.billionContextCliPath,
   }
 }

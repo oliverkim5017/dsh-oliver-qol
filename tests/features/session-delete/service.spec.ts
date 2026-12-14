@@ -38,6 +38,7 @@ interface Harness {
   readonly archived: string[]
   readonly teamCalls: { deleted: string[], cwds: string[] }[]
   readonly boardCalls: string[][]
+  readonly enqueueCalls: string[][]
   readonly root: string
   /** Make the workspace registry visible to later calls (activation-order model). */
   provideRegistry(): void
@@ -54,6 +55,7 @@ async function harness(
     readonly registryLate?: boolean
     readonly teamError?: boolean
     readonly boardError?: boolean
+    readonly purgeError?: boolean
   } = {},
 ): Promise<Harness> {
   const root = await mkdtemp(join(tmpdir(), 'oliver-qol-'))
@@ -67,6 +69,7 @@ async function harness(
   const archived: string[] = []
   const teamCalls: { deleted: string[], cwds: string[] }[] = []
   const boardCalls: string[][] = []
+  const enqueueCalls: string[][] = []
   let removals = 0
   let now = 0
   let registryAvailable = options.registryLate !== true
@@ -110,6 +113,11 @@ async function harness(
         if (options.boardError === true) throw new Error('ledger locked')
         return { dropped: deletedIds.size, touched: 1 }
       },
+      enqueueCompressedSessions: async (deletedIds) => {
+        enqueueCalls.push(deletedIds.map(String))
+        if (options.purgeError === true) throw new Error('cli not found')
+        return deletedIds.length
+      },
     },
     logger: { warn: message => { warnings.push(message) }, info: message => { infos.push(message) } },
     sleep: async (milliseconds) => { now += milliseconds },
@@ -126,8 +134,9 @@ async function harness(
       sessionsRoot: root, quiescenceTimeoutMs: 100, quiescencePollMs: 1,
       removeOrphanedTeamState: true, pruneTaskBoardReferences: true,
       taskBoardLedgerPath: join(root, 'ledger-v2.json'),
+      removeBillionContextSessions: true, billionContextCliPath: '',
     }),
-    deleted, warnings, infos, archived, teamCalls, boardCalls, root,
+    deleted, warnings, infos, archived, teamCalls, boardCalls, enqueueCalls, root,
     provideRegistry: () => { registryAvailable = true },
   }
 }
@@ -221,7 +230,8 @@ describe('SessionDeleteService.delete', () => {
     expect(test.boardCalls).toEqual([['child', 'root']])
     expect(report.removedTeams).toEqual(['team-of-child', 'team-of-root'])
     expect(report.droppedTaskExecutions).toBe(2)
-    expect(test.infos).toHaveLength(2)
+    expect(test.enqueueCalls).toEqual([['child', 'root']])
+    expect(test.infos).toHaveLength(3)
   })
 
   it('skips referenced-state cleanup when nothing was removed', async () => {
@@ -249,5 +259,13 @@ describe('SessionDeleteService.delete', () => {
     expect(report.droppedTaskExecutions).toBe(0)
     expect(report.removedTeams).toEqual(['team-of-root'])
     expect(test.warnings).toEqual(['task board reference cleanup failed: ledger locked'])
+  })
+
+  it('reports a failing billion-context purge without failing the delete', async () => {
+    const test = await harness([snapshot('root', { cwd: 'C:/work' })], { purgeError: true })
+    const report = await test.service.delete(id('root'))
+    expect(report.deleted.map(String)).toEqual(['root'])
+    expect(test.enqueueCalls).toEqual([['root']])
+    expect(test.warnings).toEqual(['session delete: billion-context enqueue failed: cli not found'])
   })
 })
