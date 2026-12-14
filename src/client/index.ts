@@ -7,8 +7,8 @@ import { clientServicesOf } from './context.js'
 export const inject = ['slots', 'locale']
 
 const CLIENT_FEATURES = [
-  registerSessionDeleteClient,
   registerExtendSettingsClient,
+  registerSessionDeleteClient,
 ] as const
 
 /**

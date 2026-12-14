@@ -45,6 +45,16 @@ export interface ReferencedStateDeps {
   readonly pruneTaskBoardReferences?: (
     deleted: ReadonlySet<string>,
   ) => Promise<{ readonly dropped: number, readonly touched: number }>
+  /**
+   * Queue the billion-context plugin's compressed-data removal for the removed
+   * ids (`bili sessions rm`). The queue retries until the plugin reports the
+   * session gone; only that plugin's storage and index rows are touched.
+   * @param deleted - every id this delete removed, deepest first.
+   * @returns how many ids were queued.
+   */
+  readonly enqueueCompressedSessions?: (
+    deleted: readonly SessionId[],
+  ) => Promise<number>
 }
 
 /** Everything the delete pipeline reads from the host. */
@@ -220,6 +230,20 @@ export class SessionDeleteService {
         }
       } catch (error: unknown) {
         this.deps.logger.warn(`task board reference cleanup failed: ${describeError(error)}`)
+      }
+    }
+
+    if (state.enqueueCompressedSessions !== undefined) {
+      try {
+        const queued = await state.enqueueCompressedSessions(deleted)
+        if (queued > 0) {
+          this.deps.logger.info?.(
+            `session delete: queued ${String(queued)} billion-context session`
+            + `${queued === 1 ? '' : 's'} for cleanup`,
+          )
+        }
+      } catch (error: unknown) {
+        this.deps.logger.warn(`session delete: billion-context enqueue failed: ${describeError(error)}`)
       }
     }
 

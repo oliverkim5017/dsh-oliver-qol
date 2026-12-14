@@ -5,7 +5,7 @@ Personal quality-of-life features for the [DeepSeek Harness](https://github.com/
 | Feature | State | What it does |
 |---|---|---|
 | `session-delete` | implemented | Permanently deletes a stored session (log, projection cache, workspace accounting, orphaned `.agent-teams` state, task-board execution references) from the session row menu, cascading into its subagent child sessions |
-| `extend-settings` | implemented | Adds an **Extend settings** tab (last) to the settings page; it declares the `settings.extend-settings.item` list slot that setting rows register into. This plugin ships no rows, so the tab currently shows its empty-state text |
+| `extend-settings` | implemented | Adds an **Extend settings** tab (last) to the settings page; it declares the `settings.extend-settings.item` list slot that setting rows register into. This plugin registers one row into that slot (the billion-context cleanup queue); the tab shows its empty-state text only when no row is registered |
 
 ## Compatibility
 
@@ -48,11 +48,17 @@ npm publish         :: prepublishOnly rebuilds lib/ and runs the tests
       removeOrphanedTeamState: true # default: true
       pruneTaskBoardReferences: true # default: true
       taskBoardLedgerPath: <path>   # default: dshHomePath('task-board', 'ledger-v2.json')
+      removeBillionContextSessions: true # default: true
+      billionContextCliPath: <path> # default: auto-detect from the profiles
 ```
 
 `sessionDelete.sessionsRoot` must match the `root` of the profile's `session-persistence-jsonl` row (`$DSH_HOME/sessions` by default). If a deployment moves that root, set both.
 
 `removeOrphanedTeamState` and `pruneTaskBoardReferences` clean the two pieces of state that only *reference* a session, after its log is gone. Both are best-effort: a failure is warned and skipped, never surfaced as a failed delete, because the session the user asked to delete is already deleted.
+
+`removeBillionContextSessions` does the same for the [billion-context](https://github.com/ranxianglei/billion-context) plugin's compressed data: after the logs are gone, the delete enqueues the removed session ids (children included) and a queue worker runs `bili sessions rm <id> --no-vacuum` for them, retrying every 60s until the CLI reports the session removed or absent (`no session found`). The queue lives at `$DSH_HOME/session-delete/bili-purge-queue.json` and survives restarts; a failed id stays queued, gets `attempts + 1`, and is reported while the pass continues with the next id. Only that plugin's per-session files, index rows and CAS entries are touched; its own unseen-session GC (`~/memory/billion-context.json` → `sessions.gc`, off by default, never deletes compressed data) is left alone. `billionContextCliPath` overrides the auto-detected CLI (default: the `bin` of a `billion-context` install resolved from the active `web`/`desktop` profiles, then from this plugin's own module path, e.g. `<profile>/node_modules/billion-context/dist/index.js`); turn the knob off if billion-context is not installed or its ids do not belong to this harness. Turning the knob off stops retries; the Extend settings row stays visible and shows the queue as disabled. The persisted queue is left untouched.
+
+**Extend settings** carries one row for that queue: it shows the pending count (or "no sessions waiting"), a manual retry button that runs a pass immediately, and a warning after an id has failed more than 5 attempts.
 
 - **AgentTeams** keeps `<workspace>/.agent-teams/<teamId>/` (`team.json` + member inboxes) under the directory the session ran in. When the delete removes a team's `captainSessionId`, that team can never be resumed — the plugin treats the captain as its only owner key — so the directory is removed. A team that lost only a *member* while its captain lives may still be running or resumable, so it is **reported, not edited**: rewriting `team.json` from here would race the plugin for a team it still owns.
 - **Task board** keeps `$DSH_HOME/task-board/ledger-v2.json`, and every card's `executions[]` entry pins the session that performed it. Only those dangling records are dropped. Cards, columns, prompts, schedules and open executions (`endedAt` absent) are never touched, and an unknown `schemaVersion` is refused rather than pattern-matched. The replace is optimistic — the file is re-read immediately before the write, and any concurrent change aborts the pass — so losing one cleanup pass is possible and harmless; clobbering the board's newest state is not.
@@ -83,7 +89,8 @@ After `dsh plugin --profile web add link:...` and a restart of `dsh web`:
 6. Check `$DSH_HOME/storages/session_projcache` no longer holds rows for the deleted ids, and that workspace accounting (`$DSH_HOME/storages/workspace.json`) dropped them.
 6a. Delete the captain of a team that ran in a workspace: `<workspace>/.agent-teams/<teamId>/` is gone. Delete only one member and keep the captain: the directory stays and the log carries one `team <teamId>: member session(s) deleted but the captain lives` warning.
 6b. Delete a session that the task board ran: its card in `$DSH_HOME/task-board/ledger-v2.json` keeps its title, column, prompt and schedule, while the `executions[]` entry whose `sessionId` matched is gone. A card with a still-running execution keeps that record.
-7. Open Settings and select **Extend settings** (last tab): the tab renders and shows its empty-state text, with no rows.
+7. Open Settings and select **Extend settings** (last tab): the tab renders and shows the billion-context cleanup row (disabled while `removeBillionContextSessions` is off).
+8. Delete a session with `removeBillionContextSessions` on: the Extend settings tab shows one queued id until `bili sessions rm` succeeds; the retry button runs a pass immediately. Seed `$DSH_HOME/session-delete/bili-purge-queue.json` with an id whose `attempts` exceeds 5, then restart or toggle the knob to load it (the queue reads the file once at startup; it may drain the fake id within seconds — seed an id the CLI cannot resolve to keep it queued) and reopen Extend settings to see the warning banner; delete the file afterwards.
 
 ## Known limitations
 
