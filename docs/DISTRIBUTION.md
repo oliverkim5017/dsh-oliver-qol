@@ -121,7 +121,7 @@ dsh plugin --profile desktop add dsh-oliver-qol@latest
 
 ## 包名状态
 
-- `dsh-oliver-qol` 已发布到 npm registry：`0.0.0-stage`、`0.3.0`、`0.3.1`、`0.4.0` 为历史版本，当前开发版本为 `0.5.0`
+- `dsh-oliver-qol` 已发布到 npm registry：`0.0.0-stage`、`0.3.0`、`0.3.1`、`0.4.0`、`0.5.0` 为历史版本，当前发布版本为 `0.6.0`
 - `publishConfig.access` 为 `public`，无需付费账号
 - `private: true` 已移除（否则 `npm publish` 会被拒绝）
 
@@ -138,3 +138,4 @@ dsh plugin --profile desktop add dsh-oliver-qol@latest
 - `c45131b` 版本号 0.1.0 → 0.2.0
 - 本次：移除 `private`、加 `publishConfig` 与 `prepublishOnly`、新增本文
 - 0.5.0：移除 `opencode-search`、保留 Extend settings 标签页、清理 5 个未使用的 devDependency、补记发布门禁与发布后校验步骤
+- 0.6.0：会话删除后经持久队列重试 billion-context 状态清理（开关默认关），Extend settings 新增清理行与 `session.biliPurge` 路由
