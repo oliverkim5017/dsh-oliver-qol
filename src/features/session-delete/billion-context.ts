@@ -135,6 +135,9 @@ export async function attemptBillionContextPurge(
   sessionId: string,
   deps: AttemptDeps,
 ): Promise<PurgeOutcome> {
+  // The CLI has no `--` terminator and parses any leading `-` as an option, so
+  // a tampered queue entry must never reach it as a positional argument.
+  if (!SAFE_SESSION_ID.test(sessionId)) return 'failed'
   let cli: string
   try {
     cli = deps.resolveCli()
@@ -155,8 +158,7 @@ function runPurgeChild(
     try {
       child = deps.spawn(
         deps.nodePath,
-        // '--' keeps a session id from a tampered queue file from parsing as a flag.
-        [cli, 'sessions', 'rm', '--no-vacuum', '--', sessionId],
+        [cli, 'sessions', 'rm', '--no-vacuum', sessionId],
         { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
       )
     } catch {
@@ -191,6 +193,9 @@ function runPurgeChild(
     })
   })
 }
+
+/** Session ids that are safe as a bare positional argument (never option-like). */
+const SAFE_SESSION_ID = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 /** Cap on captured child output; an absent session is a single short line. */
 const BILLION_CONTEXT_MAX_OUTPUT_CHARS = 64 * 1024
